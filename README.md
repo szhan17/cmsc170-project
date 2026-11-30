@@ -23,6 +23,7 @@ Run these from the project root. Each method trains on 2001-2017 and prints accu
 
 | Command | Default settings | Time |
 |---|---|---|
+| `python src/data_loader.py` | validates the NASA POWER CSV (columns, dates, missing `-999` values) | under 1 s |
 | `python src/knn.py` | `--k 61 --p 2` (z-scores from the training years) | about 5 s |
 | `python src/naive_bayes.py` | `--bins 10 --smoothing 1` (equal-count bins from the training years) | about 1 s |
 | `python src/perceptron.py` | `--epochs 10 --seed 42` (z-scores from the training years) | about 1 s |
@@ -167,9 +168,9 @@ Trained on 2001-2017 with the tuned settings and scored once with `python src/ru
 - The Perceptron has the best accuracy and F1 on both the validation and the test years, and is the only method that beats persistence on both.
 - Its lead over persistence shrank from 0.015 on validation to 0.008 on test.
 - Naive Bayes again has the highest recall (0.793), and moved ahead of KNN on F1.
-- Every score is higher than on validation because the test years are rainier (48% rainy days against 42%).
+- Every method's F1 is higher on the test years, which are rainier (48% rainy days against 42%); the majority baseline's accuracy dropped from 0.582 to 0.520 for the same reason.
 
-The full tables and figures are on the project page and in `figures/test/`.
+The full tables and figures are on the project page and in `figures/test/`. See [TASK_LOG.md](TASK_LOG.md) for the full member contribution log.
 
 ### Problems met
 
