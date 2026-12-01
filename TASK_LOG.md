@@ -46,6 +46,8 @@ Who did what, taken from the README milestone reports, the merged pull requests 
 | | KNN comments rewritten | Timosan | #45 |
 | | README fixes: test-score claim, data loader command, task log link | Timosan | #46 |
 | | Milestone 4 report in the README | Pamulaklakin | |
+| | Project page redesigned as HTML (`docs/index.html`) | Pamulaklakin | |
+| | Presentation slides and final project page polish | Timosan | |
 
 ## AI tool use
 
