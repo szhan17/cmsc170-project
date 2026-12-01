@@ -22,6 +22,7 @@ Who did what, taken from the README milestone reports, the merged pull requests 
 | #11 | KNN classifier, z-scores for KNN | Timosan, Pamulaklakin | #22 |
 | #12 | Naive Bayes over equal-count bins | Pamulaklakin | #23 |
 | #20 | Remove the committed `.venv` folder | Pamulaklakin | #21 |
+| | Milestone 2 report in the README | Pamulaklakin | |
 
 ## Milestone 3: comparison
 
@@ -31,6 +32,7 @@ Who did what, taken from the README milestone reports, the merged pull requests 
 | #24 | Perceptron: first version, then merged into one shared Perceptron | Joyosa, Ellao, Pamulaklakin | #29, #31 |
 | #25 | Comparison table, graphs and unit tests | Timosan | #28 |
 | #26 | Tuning on the validation years | Ellao | #30 |
+| | Milestone 3 report in the README | Pamulaklakin | |
 
 ## Milestone 4: full results
 
@@ -38,8 +40,12 @@ Who did what, taken from the README milestone reports, the merged pull requests 
 |---|---|---|---|
 | #32 | Final run on the test years | Pamulaklakin | #37 |
 | #33 | Project page (`docs/index.md`) | Ellao | #38 |
-| #34 | Project page dataset, methods, experimental setup, figures and fixes | Timosan | |
+| #34 | Project page dataset, methods, experimental setup, figures and fixes | Timosan | #40, #41, #42, #43, #44 |
 | #35 | Project page results, discussion, conclusion, task log and README fixes | Joyosa | #39 |
+| | Remove the `tests/` folder (not required by the specs) | Pamulaklakin | #36 |
+| | KNN comments rewritten | Timosan | #45 |
+| | README fixes: test-score claim, data loader command, task log link | Timosan | #46 |
+| | Milestone 4 report in the README | Pamulaklakin | |
 
 ## AI tool use
 

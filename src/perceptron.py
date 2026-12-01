@@ -1,92 +1,45 @@
 # AI use: This file was created by Jenzzo Joyosa. Claude was used to assist in code optimization and comments.
 
-"""
-Issue #24 — Perceptron: Classifier
-====================================
-Averaged Perceptron for binary rain prediction.
-
-Built on the same pattern as knn.py and naive_bayes.py:
-  - fit(X_train, y_train)   trains the model
-  - predict(X)              returns labels {0, 1}
-
-Design decisions (from the Milestone 1 proposal)
--------------------------------------------------
-* Averaged Perceptron (Freund & Schapire 1999): keeps a running sum of
-  all weight vectors seen during training, then divides by the total
-  number of updates.  This regularises the model and usually beats the
-  last-iterate Perceptron on held-out data.
-* Z-score (standardisation) scaling is used as specified in the issue:
-  "use the z-scores from the training years".  The scaler fitted here
-  is separate from the min-max scaler in split_scale.py.
-* Epochs are shuffled with a fixed seed for reproducibility:
-  "shuffle each epoch with a fixed seed".
-* Bias term is included as an extra weight (no need to prepend a 1-column).
-
-Usage
------
-    python src/perceptron.py           # trains, prints validation scores
-    python src/perceptron.py --epochs 15 --seed 42
-"""
+# Averaged Perceptron for issue #24.
+#
+# It works like knn.py and naive_bayes.py: fit(X_train, y_train) trains it,
+# and predict(X) gives back 0 (dry) or 1 (rainy) for each day.
+#
+# How it trains:
+# - The labels become -1 and +1, and the weights and bias start at zero.
+# - Every epoch goes over the training days in a new shuffled order. The seed
+#   is fixed, so the same settings always give the same model.
+# - When it gets a day wrong, it moves the weights toward the right answer:
+#   w = w + lr * y * x and b = b + lr * y.
+# - After every training step, right or wrong, the current weights are added
+#   to a running sum. At the end the sum is divided by the number of training
+#   steps (N * epochs), and the model predicts with that average. This is the
+#   averaged Perceptron of Freund & Schapire (1999). The last weights jump
+#   around a lot on data that a straight line can't fully separate, and the
+#   average is much steadier.
+# - It uses the z-scores from the training years, the same as KNN.
+#
+# Run from the project root:
+#     python src/perceptron.py
+#     python src/perceptron.py --epochs 15 --seed 42
 
 import sys
 import os
-import math
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from split_scale import make_splits
-from metrics import print_report, all_metrics
+from metrics import print_report
 
-# ---------------------------------------------------------------------------
-# Z-score scaler (fit on train only, applied to val/test)
-# ---------------------------------------------------------------------------
-
-def fit_zscore(X_train: np.ndarray):
-    """
-    Compute per-feature mean and std from X_train.
-
-    Returns
-    -------
-    scaler : np.ndarray shape (2, n_features)
-        Row 0 = feature means, Row 1 = feature stds.
-        Stds of 0 are replaced by 1 to avoid division by zero.
-    """
-    mean = X_train.mean(axis=0)
-    std  = X_train.std(axis=0)
-    std  = np.where(std == 0, 1.0, std)
-    return np.stack([mean, std], axis=0)
-
-
-def apply_zscore(X: np.ndarray, scaler: np.ndarray) -> np.ndarray:
-    """Apply z-score scaling: (X - mean) / std."""
-    return (X - scaler[0]) / scaler[1]
-
-
-# ---------------------------------------------------------------------------
-# Averaged Perceptron
-# ---------------------------------------------------------------------------
 
 class AveragedPerceptron:
-    """
-    Binary averaged Perceptron classifier.
-
-    Parameters
-    ----------
-    n_epochs : int
-        Number of passes over the training data.
-    lr : float
-        Learning rate, the size of each weight update. The weights start at
-        zero, so it only rescales them and does not change the predictions.
-    seed : int
-        Random seed for epoch shuffling (ensures reproducibility).
-
-    Attributes
-    ----------
-    w : np.ndarray shape (n_features,)
-        Final averaged weight vector (set after fit).
-    b : float
-        Final averaged bias term (set after fit).
-    """
+    # n_epochs: how many times it goes over the training days
+    # lr:       learning rate, the size of each weight change. The weights
+    #           start at zero, so lr only rescales them and never changes
+    #           a prediction.
+    # seed:     seed for the shuffling, so a run can be repeated exactly
+    #
+    # After fit(), self.w and self.b hold the averaged weights and bias.
 
     def __init__(self, n_epochs: int = 10, seed: int = 42, lr: float = 0.01):
         self.n_epochs = n_epochs
@@ -96,79 +49,58 @@ class AveragedPerceptron:
         self.b        = None
 
     def fit(self, X: np.ndarray, y: np.ndarray):
-        """
-        Train the averaged Perceptron.
-
-        Parameters
-        ----------
-        X : np.ndarray shape (N, n_features)   scaled feature matrix
-        y : np.ndarray shape (N,)              labels {0, 1}
-        """
+        # X is the scaled feature matrix (one row per day), y the 0/1 labels.
         N, n_features = X.shape
 
-        # Convert labels from {0, 1} to {-1, +1} for the Perceptron update rule
+        # The update rule needs -1 and +1 instead of 0 and 1.
         y_pm = np.where(y == 1, 1, -1).astype(np.float64)
 
-        # Current weights and bias
+        # Current weights and bias.
         w = np.zeros(n_features, dtype=np.float64)
         b = 0.0
 
-        # Accumulated (summed) weights for averaging
+        # Running sums for the average, and how many steps went into them.
         w_sum = np.zeros(n_features, dtype=np.float64)
         b_sum = 0.0
-        count = 0   # total number of weight vectors accumulated
+        count = 0
 
         rng = np.random.default_rng(self.seed)
 
         for epoch in range(self.n_epochs):
-            # Shuffle indices with the fixed seed advanced per epoch
+            # A new shuffled order each epoch, all from the same fixed seed.
             indices = rng.permutation(N)
 
             for i in indices:
-                # Predict: sign of w·x + b
+                # Guess from the sign of w . x + b.
                 activation = float(np.dot(w, X[i])) + b
                 y_pred_pm  = 1.0 if activation >= 0 else -1.0
 
-                # Update only on misclassification
+                # Only change the weights when the guess is wrong.
                 if y_pred_pm != y_pm[i]:
                     w = w + self.lr * y_pm[i] * X[i]
                     b = b + self.lr * y_pm[i]
 
-                # Accumulate after every sample (not just on mistakes)
+                # Add to the sums after every step, not just after mistakes.
                 w_sum = w_sum + w
                 b_sum = b_sum + b
                 count += 1
 
-        # Averaged weights
+        # The final model is the average over all N * n_epochs steps.
         self.w = w_sum / count
         self.b = b_sum / count
         return self
 
     def predict(self, X: np.ndarray) -> np.ndarray:
-        """
-        Predict binary labels for X.
-
-        Parameters
-        ----------
-        X : np.ndarray shape (M, n_features)
-
-        Returns
-        -------
-        y_pred : np.ndarray shape (M,)   values in {0, 1}
-        """
+        # Rain (1) when w . x + b is at least 0, dry (0) otherwise.
         if self.w is None:
             raise RuntimeError("Call fit() before predict().")
 
         activations = X.dot(self.w) + self.b
-        # Convert {-1, +1} back to {0, 1}
         return (activations >= 0).astype(np.int32)
 
 
-# ---------------------------------------------------------------------------
-# CLI
-# ---------------------------------------------------------------------------
-
 def _parse_args():
+    # Reads --epochs and --seed from the command line. Defaults: 10 and 42.
     epochs = 10
     seed   = 42
     args   = sys.argv[1:]
@@ -183,32 +115,25 @@ def _parse_args():
 if __name__ == "__main__":
     epochs, seed = _parse_args()
 
-    # --- load splits (uses the min-max scaled arrays from split_scale.py) ---
-    # We re-fit a z-score scaler on top of those for the Perceptron.
-    splits = make_splits(save=False)
+    # z-scores fitted on the training years only, like run.py and tune.py use.
+    splits = make_splits(save=False, scaling="zscore")
 
-    X_train_mm = splits["X_train"]
-    X_val_mm   = splits["X_val"]
-    y_train    = splits["y_train"]
-    y_val      = splits["y_val"]
+    X_train = splits["X_train"]
+    X_val   = splits["X_val"]
+    y_train = splits["y_train"]
+    y_val   = splits["y_val"]
 
-    # Fit z-score scaler on training set only
-    zscaler      = fit_zscore(X_train_mm)
-    X_train_z    = apply_zscore(X_train_mm, zscaler)
-    X_val_z      = apply_zscore(X_val_mm,   zscaler)
-
-    # --- train ---
     model = AveragedPerceptron(n_epochs=epochs, seed=seed)
-    model.fit(X_train_z, y_train)
+    model.fit(X_train, y_train)
 
-    # --- evaluate on validation set ---
-    y_pred_val = model.predict(X_val_z)
+    # Scores on the validation years.
+    y_pred_val = model.predict(X_val)
     print_report(y_val, y_pred_val,
-                 label=f"Perceptron (epochs={epochs}, seed={seed}) — Validation")
+                 label=f"Perceptron validation (epochs={epochs}, seed={seed})")
 
-    # --- reproducibility check ---
+    # Train a second model with the same seed. It should predict the same days.
     model2 = AveragedPerceptron(n_epochs=epochs, seed=seed)
-    model2.fit(X_train_z, y_train)
-    y_pred2 = model2.predict(X_val_z)
+    model2.fit(X_train, y_train)
+    y_pred2 = model2.predict(X_val)
     same = np.array_equal(y_pred_val, y_pred2)
     print(f"Same seed gives same result: {'Yes' if same else 'No'}")

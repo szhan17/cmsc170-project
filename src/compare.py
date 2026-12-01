@@ -201,9 +201,11 @@ def plot_f1_comparison(results, figures_dir):
     positions = list(range(len(results)))
     ax.bar(positions, f1_scores, color=colors)
 
-    # this writes each F1 value on top of its bar.
+    # this writes each F1 value on top of its bar. the small white box
+    # keeps the persistence line from running through the numbers.
     for i in range(len(results)):
-        ax.text(i, f1_scores[i] + 0.01, "%.3f" % f1_scores[i], ha="center")
+        ax.text(i, f1_scores[i] + 0.015, "%.3f" % f1_scores[i], ha="center", va="bottom",
+                bbox=dict(facecolor="white", edgecolor="none", pad=1))
 
     # this draws the persistence F1 as a line, since it is the score to beat.
     for result in results:

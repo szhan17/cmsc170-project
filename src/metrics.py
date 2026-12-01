@@ -1,52 +1,26 @@
 # AI use: This file was created by Jenzzo Joyosa. Claude was used to assist in code optimization and comments.
 
-"""
-Issue #9 — Eval: Metrics
-=========================
-All evaluation metrics for the binary rain-prediction task, implemented
-from scratch with NumPy only (no scikit-learn).
-
-Rainy class is label 1 (≥ 5 mm).  Every function accepts plain Python
-lists or 1-D NumPy arrays of integers {0, 1}.
-
-Public API
-----------
-confusion_matrix(y_true, y_pred) → (TP, FP, FN, TN)
-accuracy(y_true, y_pred)         → float  in [0, 1]
-precision(y_true, y_pred)        → float  in [0, 1]
-recall(y_true, y_pred)           → float  in [0, 1]
-f1(y_true, y_pred)               → float  in [0, 1]
-all_metrics(y_true, y_pred)      → dict
-print_report(y_true, y_pred, label) → None  (formatted table to stdout)
-
-Usage
------
-    python src/metrics.py          # runs a self-test with known values
-"""
+# Metrics for issue #9, written from scratch with NumPy only.
+#
+# Rainy days (label 1, at least 5 mm) are the positive class. Every function
+# takes plain Python lists or 1-D NumPy arrays of 0s and 1s.
+#
+#   confusion_matrix(y_true, y_pred)     gives (TP, FP, FN, TN)
+#   accuracy, precision, recall, f1      give one number between 0 and 1
+#   all_metrics(y_true, y_pred)          gives all of the above in one dict
+#   print_report(y_true, y_pred, label)  prints a small table
+#
+# Run from the project root to check the math on a small example:
+#     python src/metrics.py
 
 import numpy as np
 import sys
 
 
-# ---------------------------------------------------------------------------
-# Core building block
-# ---------------------------------------------------------------------------
 def confusion_matrix(y_true, y_pred):
-    """
-    Compute the confusion matrix for binary classification.
-
-    Convention:  positive class = 1 (rainy day)
-                 negative class = 0 (dry day)
-
-    Parameters
-    ----------
-    y_true, y_pred : array-like of int {0, 1}
-
-    Returns
-    -------
-    TP, FP, FN, TN : int
-        True Positives, False Positives, False Negatives, True Negatives.
-    """
+    # Counts the four outcomes, with rainy (1) as the positive class:
+    # TP = rain predicted and it rained, FP = rain predicted but it was dry,
+    # FN = dry predicted but it rained, TN = dry predicted and it was dry.
     y_true = np.asarray(y_true, dtype=np.int32).ravel()
     y_pred = np.asarray(y_pred, dtype=np.int32).ravel()
 
@@ -62,72 +36,41 @@ def confusion_matrix(y_true, y_pred):
     return TP, FP, FN, TN
 
 
-# ---------------------------------------------------------------------------
-# Scalar metrics — all derived from the confusion matrix
-# ---------------------------------------------------------------------------
 def accuracy(y_true, y_pred) -> float:
-    """
-    Fraction of correct predictions.
-
-        accuracy = (TP + TN) / (TP + FP + FN + TN)
-    """
+    # Share of days we got right: (TP + TN) / all days.
     TP, FP, FN, TN = confusion_matrix(y_true, y_pred)
     total = TP + FP + FN + TN
     return (TP + TN) / total if total > 0 else 0.0
 
 
 def precision(y_true, y_pred) -> float:
-    """
-    Of all days predicted rainy, how many actually were?
-
-        precision = TP / (TP + FP)
-
-    Returns 0.0 when the classifier never predicts rain (TP + FP = 0).
-    """
+    # When we said rain, how often did it rain? TP / (TP + FP).
+    # 0.0 if we never said rain.
     TP, FP, FN, TN = confusion_matrix(y_true, y_pred)
     denom = TP + FP
     return TP / denom if denom > 0 else 0.0
 
 
 def recall(y_true, y_pred) -> float:
-    """
-    Of all actual rainy days, how many did we catch?
-
-        recall = TP / (TP + FN)
-
-    Returns 0.0 when there are no positive examples (TP + FN = 0).
-    """
+    # Of the days it rained, how many did we catch? TP / (TP + FN).
+    # 0.0 if it never rained.
     TP, FP, FN, TN = confusion_matrix(y_true, y_pred)
     denom = TP + FN
     return TP / denom if denom > 0 else 0.0
 
 
 def f1(y_true, y_pred) -> float:
-    """
-    Harmonic mean of precision and recall (main metric for this project).
-
-        F1 = 2 * precision * recall / (precision + recall)
-
-    Returns 0.0 when both precision and recall are 0.
-    """
+    # Our main metric: 2 * precision * recall / (precision + recall).
+    # 0.0 if precision and recall are both 0.
     p = precision(y_true, y_pred)
     r = recall(y_true, y_pred)
     denom = p + r
     return 2.0 * p * r / denom if denom > 0 else 0.0
 
 
-# ---------------------------------------------------------------------------
-# Convenience bundle
-# ---------------------------------------------------------------------------
 def all_metrics(y_true, y_pred) -> dict:
-    """
-    Compute all metrics at once.
-
-    Returns
-    -------
-    dict with keys: 'TP', 'FP', 'FN', 'TN',
-                    'accuracy', 'precision', 'recall', 'f1'
-    """
+    # Everything in one go, so the confusion matrix is only counted once.
+    # Keys: TP, FP, FN, TN, accuracy, precision, recall, f1.
     TP, FP, FN, TN = confusion_matrix(y_true, y_pred)
     p = TP / (TP + FP) if (TP + FP) > 0 else 0.0
     r = TP / (TP + FN) if (TP + FN) > 0 else 0.0
@@ -143,19 +86,8 @@ def all_metrics(y_true, y_pred) -> dict:
     }
 
 
-# ---------------------------------------------------------------------------
-# Pretty printer
-# ---------------------------------------------------------------------------
 def print_report(y_true, y_pred, label: str = "Model") -> None:
-    """
-    Print a compact evaluation table to stdout.
-
-    Parameters
-    ----------
-    y_true  : array-like of int {0, 1}
-    y_pred  : array-like of int {0, 1}
-    label   : str   Name shown in the header row.
-    """
+    # Prints the four scores and the confusion matrix, with label on top.
     m = all_metrics(y_true, y_pred)
     print(f"\n{'=' * 50}")
     print(f"  {label}")
@@ -171,13 +103,11 @@ def print_report(y_true, y_pred, label: str = "Model") -> None:
     print(f"{'=' * 50}\n")
 
 
-# ---------------------------------------------------------------------------
-# Self-test
-# ---------------------------------------------------------------------------
+# Self-test when this file is run on its own.
 if __name__ == "__main__":
-    # Manually constructed example with known answers.
-    # 10 samples: 4 rainy (1), 6 dry (0)
-    # Predictions: gets 3/4 rainy right, 1 false alarm, 5/6 dry right
+    # A small example we worked out by hand.
+    # 10 days: 4 rainy, 6 dry. We catch 3 of the 4 rainy days, raise 1 false
+    # alarm, and get 5 of the 6 dry days right.
     #
     #  true : [1,1,1,1, 0,0,0,0,0,0]
     #  pred : [1,1,1,0, 1,0,0,0,0,0]
@@ -199,26 +129,25 @@ if __name__ == "__main__":
     print(f"  recall    = {m['recall']:.4f}   expected 0.7500")
     print(f"  f1        = {m['f1']:.4f}   expected 0.7500")
 
-    # Verify values
     tol = 1e-9
     assert abs(m["accuracy"]  - 0.8)  < tol, "accuracy mismatch"
     assert abs(m["precision"] - 0.75) < tol, "precision mismatch"
     assert abs(m["recall"]    - 0.75) < tol, "recall mismatch"
     assert abs(m["f1"]        - 0.75) < tol, "f1 mismatch"
-    print("\nAll assertions passed. ✓")
+    print("\nAll assertions passed.")
 
     print_report(y_true, y_pred, label="Self-test example")
 
-    # Edge cases
-    # --- all correct ---
+    # Edge cases.
+    # Every prediction right: F1 should be exactly 1.
     y_all_correct = [1, 1, 0, 0]
     m2 = all_metrics(y_all_correct, y_all_correct)
     assert m2["f1"] == 1.0, "perfect prediction should give F1=1.0"
 
-    # --- never predict rain (zero division guard) ---
+    # Never predicting rain: no division by zero, F1 is 0.
     y_true3 = [1, 1, 0, 0]
     y_pred3 = [0, 0, 0, 0]
     m3 = all_metrics(y_true3, y_pred3)
     assert m3["f1"] == 0.0, "all-negative prediction should give F1=0.0"
 
-    print("Edge-case assertions passed. ✓")
+    print("Edge-case assertions passed.")

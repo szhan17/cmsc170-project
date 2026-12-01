@@ -1,132 +1,84 @@
 # AI use: This file was created by Jenzzo Joyosa. Claude was used to assist in code optimization and comments.
 
-"""
-Issue #7 — Data: Time split, scaling and test lock
-====================================================
-Splits the feature matrix by calendar year (never at random), fits a
-min-max scaler on the training set only, and saves the processed arrays
-so that the test set is locked away and not used during development.
-
-Split boundaries (from the Milestone 1 proposal)
--------------------------------------------------
-  Train      : 2001-01-01 → 2017-12-31   (6,208 samples)
-  Validation : 2018-01-01 → 2021-12-31   (1,461 samples)
-  Test       : 2022-01-01 → 2025-12-30   (1,461 samples)
-              (last day 2025-12-30 because label = next day's rain,
-               so the last sample uses 2025-12-30 → predicts 2025-12-31)
-
-Outputs (saved to data/processed/)
-------------------------------------
-  X_train.npy   X_val.npy   X_test.npy   — scaled feature matrices
-  y_train.npy   y_val.npy   y_test.npy   — integer label vectors
-  scaler.npy                              — shape (2, 14): [min_row, range_row]
-
-Usage
------
-    python src/split_scale.py          # prints split sizes
-    python src/split_scale.py --check  # also verifies no data leakage
-"""
+# Time split and scaling for issue #7.
+#
+# The days are split by calendar year, never at random, because rain on one
+# day is tied to rain on the next. The scaler is fitted on the training years
+# only and then applied to all three parts, so nothing leaks from later years.
+#
+#   Train        2001-01-01 to 2017-12-31   6,209 samples
+#   Validation   2018-01-01 to 2021-12-31   1,461 samples
+#   Test         2022-01-01 to 2025-12-30   1,460 samples
+#
+# The test part ends on 2025-12-30 because each sample is labelled with the
+# next day's rain, and 2025-12-31 has no next day in the data.
+#
+# Running this file saves the arrays to data/processed/:
+#   X_train.npy, X_val.npy, X_test.npy   scaled features
+#   y_train.npy, y_val.npy, y_test.npy   0/1 labels
+#   scaler.npy                           shape (2, 14): the min row and the range row
+#
+# Run from the project root:
+#     python src/split_scale.py           prints the split sizes
+#     python src/split_scale.py --check   also checks that no year is in two parts
 
 import sys
 import os
 import numpy as np
 
-# Local import
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from features import load_features
 
-# ---------------------------------------------------------------------------
-# Split boundaries (inclusive year ranges)
-# ---------------------------------------------------------------------------
+# Last year of each part. The test part is everything after VAL_END_YEAR.
 TRAIN_END_YEAR = 2017
 VAL_END_YEAR   = 2021
-# Test: everything after VAL_END_YEAR
 
 OUT_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                        "..", "data", "processed")
 
 
-# ---------------------------------------------------------------------------
-# Min-max scaler (fit on train only)
-# ---------------------------------------------------------------------------
 def fit_scaler(X_train: np.ndarray):
-    """
-    Compute per-feature min and range from X_train.
-
-    Returns
-    -------
-    scaler : np.ndarray shape (2, n_features)
-        Row 0 = feature minimums, Row 1 = feature ranges.
-        A range of 0 is replaced by 1 to avoid division by zero.
-    """
-    feat_min   = X_train.min(axis=0)                 # shape (n_features,)
-    feat_range = X_train.max(axis=0) - feat_min      # shape (n_features,)
-    # Protect against constant features
+    # Min-max scaler from the training rows. Returns a (2, n_features) array:
+    # row 0 is each feature's minimum and row 1 its range. A range of 0 would
+    # mean a constant feature, so it becomes 1 to avoid dividing by zero.
+    feat_min   = X_train.min(axis=0)
+    feat_range = X_train.max(axis=0) - feat_min
     feat_range = np.where(feat_range == 0, 1.0, feat_range)
-    return np.stack([feat_min, feat_range], axis=0)  # shape (2, n_features)
+    return np.stack([feat_min, feat_range], axis=0)
 
 
 def apply_scaler(X: np.ndarray, scaler: np.ndarray) -> np.ndarray:
-    """
-    Apply a pre-fit scaler: X_scaled = (X - scaler[0]) / scaler[1].
-    With fit_scaler this is min-max: [0, 1] for training data; test/val
-    may fall outside. With fit_zscore it gives z-scores.
-    """
+    # (X - row 0) / row 1. With fit_scaler that is min-max scaling, where the
+    # training data lands in [0, 1] and later years can go a bit outside it.
+    # With fit_zscore the same formula gives z-scores.
     feat_min, feat_range = scaler[0], scaler[1]
     return (X - feat_min) / feat_range
 
 
-# ---------------------------------------------------------------------------
-# Z-score scaler (fit on train only), added for KNN in issue #11
-# ---------------------------------------------------------------------------
 def fit_zscore(X_train: np.ndarray):
-    """
-    Compute per-feature mean and standard deviation from X_train.
-
-    KNN measures distances, so every feature should count about the same.
-    Min-max squeezes a feature by its two most extreme days; z-scores use
-    the spread of all training days instead, which suits KNN better
-    (validation F1 0.672 instead of 0.626 at k=61).
-
-    Returns
-    -------
-    scaler : np.ndarray shape (2, n_features)
-        Row 0 = feature means, Row 1 = feature standard deviations.
-        A standard deviation of 0 is replaced by 1 to avoid division by zero.
-        Use it with apply_scaler, the same as the min-max scaler.
-    """
-    feat_mean = X_train.mean(axis=0)                 # shape (n_features,)
-    feat_std  = X_train.std(axis=0)                  # shape (n_features,)
-    # Protect against constant features
+    # Z-score scaler from the training rows, added for KNN in issue #11.
+    # Returns a (2, n_features) array: row 0 is each feature's mean and row 1
+    # its standard deviation (0 becomes 1, same reason as above).
+    #
+    # KNN measures distances, so every feature should count about the same.
+    # Min-max squeezes a feature by its two most extreme days, while z-scores
+    # use the spread of all the training days. That suited KNN better
+    # (validation F1 0.672 instead of 0.626 at k=61).
+    feat_mean = X_train.mean(axis=0)
+    feat_std  = X_train.std(axis=0)
     feat_std  = np.where(feat_std == 0, 1.0, feat_std)
-    return np.stack([feat_mean, feat_std], axis=0)   # shape (2, n_features)
+    return np.stack([feat_mean, feat_std], axis=0)
 
 
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
 def make_splits(save: bool = True, scaling: str = "minmax"):
-    """
-    Load features, split by time, scale, optionally save.
-
-    Parameters
-    ----------
-    save    : bool  Save the arrays to data/processed/.
-    scaling : str   "minmax" (default) or "zscore". Either way the scaler
-                    is fitted on the training years only.
-
-    Returns
-    -------
-    splits : dict with keys
-        'X_train', 'X_val', 'X_test',
-        'y_train', 'y_val', 'y_test',
-        'dates_train', 'dates_val', 'dates_test',
-        'scaler'
-    """
+    # Loads the features, splits them by year, scales them and returns a dict
+    # with X_, y_ and dates_ for train, val and test, plus the scaler and the
+    # feature names. scaling is "minmax" (the default) or "zscore". Either way
+    # the scaler only sees the training years. save=True also writes the
+    # arrays to data/processed/.
     X, y, dates, feature_names = load_features()
 
-    # --- time split ---
-    # dates are 'YYYY-MM-DD'; extract year from first 4 chars
+    # The dates look like 'YYYY-MM-DD', so the year is the first 4 characters.
     years = np.array([int(d[:4]) for d in dates])
 
     train_mask = years <= TRAIN_END_YEAR
@@ -141,7 +93,7 @@ def make_splits(save: bool = True, scaling: str = "minmax"):
     dates_val   = [d for d, m in zip(dates, val_mask)   if m]
     dates_test  = [d for d, m in zip(dates, test_mask)  if m]
 
-    # --- fit scaler on train only ---
+    # Fit the scaler on the training years only.
     if scaling == "minmax":
         scaler = fit_scaler(X_train)
     elif scaling == "zscore":
@@ -174,9 +126,6 @@ def make_splits(save: bool = True, scaling: str = "minmax"):
     }
 
 
-# ---------------------------------------------------------------------------
-# CLI
-# ---------------------------------------------------------------------------
 if __name__ == "__main__":
     check_mode = "--check" in sys.argv
 
@@ -187,7 +136,7 @@ if __name__ == "__main__":
         pct = 100.0 * n1 / len(y) if len(y) else 0.0
         print(f"  {name:10s}: {len(y):6d} samples  |  "
               f"rainy={n1} ({pct:.1f}%)  "
-              f"X ∈ [{X.min():.3f}, {X.max():.3f}]")
+              f"X in [{X.min():.3f}, {X.max():.3f}]")
 
     print("Split sizes and label balance:")
     _stats("train",      splits["X_train"], splits["y_train"])
@@ -195,14 +144,14 @@ if __name__ == "__main__":
     _stats("test",       splits["X_test"],  splits["y_test"])
     print()
 
-    # Date boundaries
+    # First and last date of each part.
     print("Date boundaries:")
     for key in ("train", "val", "test"):
         d = splits[f"dates_{key}"]
-        print(f"  {key:10s}: {d[0]}  →  {d[-1]}")
+        print(f"  {key:10s}: {d[0]}  to  {d[-1]}")
     print()
 
-    # Scaler summary
+    # The min and range the scaler learned, for the first 5 features.
     sc = splits["scaler"]
     print("Scaler (min, range) for first 5 features:")
     for i, name in enumerate(splits["feature_names"][:5]):
@@ -210,7 +159,7 @@ if __name__ == "__main__":
     print()
 
     if check_mode:
-        # Verify that training years are strictly ≤ TRAIN_END_YEAR
+        # No year should show up in more than one part.
         train_yrs = {int(d[:4]) for d in splits["dates_train"]}
         val_yrs   = {int(d[:4]) for d in splits["dates_val"]}
         test_yrs  = {int(d[:4]) for d in splits["dates_test"]}
@@ -218,10 +167,10 @@ if __name__ == "__main__":
         overlap_vt = val_yrs & test_yrs
         overlap_tt = train_yrs & test_yrs
         ok = not (overlap_tv or overlap_vt or overlap_tt)
-        print(f"Leakage check: {'PASS ✓' if ok else 'FAIL ✗'}")
+        print(f"Leakage check: {'PASS' if ok else 'FAIL'}")
         if not ok:
-            print(f"  train ∩ val  : {overlap_tv}")
-            print(f"  val   ∩ test : {overlap_vt}")
-            print(f"  train ∩ test : {overlap_tt}")
+            print(f"  train & val  : {overlap_tv}")
+            print(f"  val & test   : {overlap_vt}")
+            print(f"  train & test : {overlap_tt}")
 
     print(f"Arrays saved to {os.path.abspath(OUT_DIR)}/")

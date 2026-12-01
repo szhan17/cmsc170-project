@@ -1,5 +1,7 @@
 .venv/
 data/processed/
 data/*.csv
+# the dataset itself is kept in the repo on purpose
+!data/nasa_power_los_banos_2001_2025.csv
 __pycache__/
 *.pyc

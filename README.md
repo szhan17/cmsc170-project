@@ -10,10 +10,23 @@ CMSC 170 AI Project. From today's weather in Los Baños, predict whether tomorro
 
 ## Setup (first time only)
 
+Windows:
+
 ```bat
 python -m venv .venv
-.venv\Scripts\pip install numpy matplotlib
+.venv\Scripts\activate
+pip install numpy matplotlib
 ```
+
+macOS or Linux:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install numpy matplotlib
+```
+
+Run the activate line again in every new terminal before the commands below. We ran the project with Python 3.12, NumPy 2.4 and Matplotlib 3.11.
 
 Only the Python standard library, NumPy and Matplotlib are allowed. Pandas, scikit-learn and any library that implements the methods are not.
 
@@ -53,13 +66,13 @@ Citation requested by NASA:
 
 | Part | Issue | By | Status |
 |---|---|---|---|
-| CSV loader | [#5]| Timosan | Done |
-| Features and next-day labels | [#6] | Joyosa | Done |
-| Time split, scaling and test lock | [#7] | Joyosa | Done |
-| Metrics, written from scratch | [#9]| Joyosa | Done |
-| KNN | [#11]| Timosan, Pamulaklakin | Done |
-| Naive Bayes | [#12]| Pamulaklakin | Done |
-| Majority and persistence baselines | [#10] | Ellao | Done |
+| CSV loader | [#5](https://github.com/szhan17/cmsc170-project/issues/5) | Timosan | Done |
+| Features and next-day labels | [#6](https://github.com/szhan17/cmsc170-project/issues/6) | Joyosa | Done |
+| Time split, scaling and test lock | [#7](https://github.com/szhan17/cmsc170-project/issues/7) | Joyosa | Done |
+| Metrics, written from scratch | [#9](https://github.com/szhan17/cmsc170-project/issues/9) | Joyosa | Done |
+| KNN | [#11](https://github.com/szhan17/cmsc170-project/issues/11) | Timosan, Pamulaklakin | Done |
+| Naive Bayes | [#12](https://github.com/szhan17/cmsc170-project/issues/12) | Pamulaklakin | Done |
+| Majority and persistence baselines | [#10](https://github.com/szhan17/cmsc170-project/issues/10) | Ellao | Done |
 
 
 
@@ -122,7 +135,7 @@ The metrics from Milestone 2 are our own and are used unchanged.
 - Naive Bayes finds the most rainy days of our methods but gives the most false alarms (255).
 - Tuning moved KNN from k=61 to k=81, but its F1 stayed at 0.672.
 
-More graphs are in `figures/`, and the score of every setting tried is in `results/tuning/`.
+More graphs are in `figures/`, and the score of every setting tried is in `results/tuning/`. The tuning setup is written up in [report_issue26.md](report_issue26.md).
 
 ### Problems met
 
